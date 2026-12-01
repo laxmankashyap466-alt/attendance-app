@@ -96,3 +96,72 @@ async function checkin(){
  try{await fs.doc('attendance/'+id).set({classId:c.id,teacherId:c.teacherId,date:d,studentId:me.id,studentName:me.name,status:'present',code,at:Date.now()});toast('Marked present ✅');go('p')}
  catch(x){toast('Wrong or expired code ❌')}
 }
+
+/* ---- Part 2 ---- */
+let hd=today(),csv='';D.leaves=[];
+const _tv=tv,_sv=sv,_listen=listen;
+const stc={pending:'⏳ Pending',approved:'✅ Approved',rejected:'❌ Rejected'};
+const sf=s=>/^[=+\-@]/.test(s)?"'"+s:s;
+render=function(f){
+ if(!f&&me&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+ if(!me)return login();
+ const t=me.role=='teacher',N=t?[['c','📚','Classes'],['n','📢','Notices'],['m','✅','Today'],['h','📜','History'],['l','🙋','Leaves']]:[['k','📍','Check-in'],['j','➕','Join'],['n','📢','Notices'],['l','🙋','Leave'],['p','📊','Stats']];
+ if(!N.find(x=>x[0]==tab))tab=N[0][0];
+ $('#app').innerHTML=`<header><b>🎓 Attendance</b><span class="chip">${esc(me.name)} · ${me.role}<button onclick="logout()">Logout</button></span></header><main>${(t?tv:sv)()}</main><nav>${N.map(x=>`<button class="${x[0]==tab?'on':''}" onclick="go('${x[0]}')">${x[1]}<br>${x[2]}</button>`).join('')}</nav>`;
+};
+listen=function(){
+ _listen();
+ const q=me.role=='teacher'?'teacherId':'studentId';
+ unsubs.push(fs.collection('leaves').where(q,'==',me.id).onSnapshot(s=>{D.leaves=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>toast(e.code)));
+};
+const lv=t=>(D.leaves||[]).slice().sort((a,b)=>b.at-a.at).map(l=>`<div class="row"><span>${esc(t?l.studentName:l.className)} · ${l.date}<br><small>${esc(l.reason)}${t?' · '+esc(l.className):''}</small><br><small>${stc[l.status]}</small></span>${l.status=='pending'?(t?`<span><button onclick="setL('${l.id}','approved')">✔</button> <button class="g" onclick="setL('${l.id}','rejected')">✖</button></span>`:`<button class="g" onclick="delL('${l.id}')">Cancel</button>`):''}</div>`).join('')||'<small>No requests</small>';
+tv=function(){
+ if(tab=='h')return hist();
+ if(tab=='l')return card('Leave requests',lv(true),0);
+ let h=_tv();
+ if(tab=='c')h+=card('Manage classes',D.classes.map(c=>`<div class="row"><span>${esc(c.name)}</span><span><button class="g" onclick="editC('${c.id}')">Edit</button> <button onclick="delC('${c.id}')">Delete</button></span></div>`).join('')||'<small>None</small>',2);
+ if(tab=='n')h+=card('Manage notices',D.notices.filter(n=>n.teacherId==me.id).map(n=>`<div class="row"><span>${esc(n.text)}</span><span><button class="g" onclick="editN('${n.id}')">Edit</button> <button onclick="delN('${n.id}')">Delete</button></span></div>`).join('')||'<small>None</small>',2);
+ return h;
+};
+sv=function(){
+ const my=D.classes.filter(joined);
+ if(tab=='l')return card('Request leave',my.length?`<select id="lc">${my.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><input id="ld" type="date" value="${today()}"><input id="lr" placeholder="Reason"><button onclick="sendL()">Send request</button>`:'<small>Join a class first</small>',0)+card('My requests',lv(false),1);
+ let h=_sv();
+ if(tab=='k')h+=card('My schedule',my.map(c=>`<div class="row"><span>${esc(c.name)}</span><small>${c.day} ${c.time||''} ${esc(c.room)}</small></div>`).join('')||'<small>Join a class first</small>',2);
+ if(tab=='p')h+=card('History',D.att.slice().sort((a,b)=>a.date<b.date?1:-1).slice(0,30).map(a=>{const c=D.classes.find(x=>x.id==a.classId);return `<div class="row"><span>${esc(c?c.name:'')}</span><small>${a.date} · ${a.status}</small></div>`}).join('')||'<small>No records yet</small>',2);
+ return h;
+};
+function hist(){
+ const mine=D.classes,c=mine.find(x=>x.id==openC)||mine[0];
+ if(!c)return card('History','<small>Add a class first</small>');
+ openC=c.id;
+ const st=D.enr.filter(e=>e.classId==c.id);
+ return card('Class and date',`<select onchange="openC=this.value;csv='';render(1)">${mine.map(x=>`<option value="${x.id}" ${x.id==c.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select><input type="date" value="${hd}" onchange="hd=this.value;render(1)">`,0)
+ +card('Attendance on '+hd,st.map(e=>{const r=D.att.find(a=>a.id==c.id+'_'+hd+'_'+e.studentId),v=r?r.status:'absent';return `<div class="row"><span>${esc(e.studentName)}</span><select data-s="${e.studentId}">${['present','late','absent'].map(o=>`<option ${o==v?'selected':''}>${o}</option>`).join('')}</select></div>`}).join('')||'<small>No students</small>',1)
+ +`<button onclick="saveAtt(hd)">Save changes</button><button class="g" onclick="mkCsv()">Export CSV</button>`
+ +(csv?card('CSV (copy into Excel or Sheets)',`<textarea id="csv" readonly rows="8" style="width:100%">${esc(csv)}</textarea><button onclick="cpCsv()">Copy</button>`,2):'');
+}
+saveAtt=async function(d){
+ d=d||today();
+ const c=openC,b=fs.batch(),rows=[...document.querySelectorAll('select[data-s]')];
+ if(!rows.length)return toast('No students yet');
+ rows.forEach(x=>{const e=D.enr.find(e=>e.classId==c&&e.studentId==x.dataset.s);b.set(fs.doc('attendance/'+c+'_'+d+'_'+e.studentId),{classId:c,teacherId:me.id,date:d,studentId:e.studentId,studentName:e.studentName,status:x.value},{merge:true})});
+ try{await b.commit();toast('Attendance saved ✅')}catch(x){toast(x.code)}
+};
+function mkCsv(){
+ const rows=D.att.filter(a=>a.classId==openC).sort((a,b)=>a.date<b.date?-1:1);
+ csv='Date,Student,Status\n'+rows.map(a=>[a.date,'"'+sf(String(a.studentName)).replace(/"/g,'""')+'"',a.status].join(',')).join('\n');
+ render(1);
+}
+async function cpCsv(){try{await navigator.clipboard.writeText(csv);toast('Copied ✅')}catch(x){$('#csv').select();toast('Select all and copy')}}
+async function editC(id){const c=D.classes.find(x=>x.id==id),n=prompt('Class name',c.name);if(n===null)return;const r=prompt('Room',c.room||'');if(r===null)return;try{await fs.doc('classes/'+id).update({name:n.trim()||c.name,room:r});toast('Updated ✅')}catch(x){toast(x.code)}}
+async function delC(id){if(!confirm('Delete this class?'))return;try{await fs.doc('classes/'+id).delete();toast('Class deleted')}catch(x){toast(x.code)}}
+async function editN(id){const n=D.notices.find(x=>x.id==id),t=prompt('Notice',n.text);if(!t)return;try{await fs.doc('notices/'+id).update({text:t.trim()});toast('Updated ✅')}catch(x){toast(x.code)}}
+async function delN(id){if(!confirm('Delete this notice?'))return;try{await fs.doc('notices/'+id).delete();toast('Notice deleted')}catch(x){toast(x.code)}}
+async function sendL(){
+ const c=D.classes.find(x=>x.id==$('#lc').value),dt=$('#ld').value,r=$('#lr').value.trim();
+ if(!c||!dt||!r)return toast('Fill date and reason');
+ try{await fs.collection('leaves').add({classId:c.id,className:c.name,teacherId:c.teacherId,studentId:me.id,studentName:me.name,date:dt,reason:r,status:'pending',at:Date.now()});toast('Request sent ✅');render(1)}catch(x){toast(x.code)}
+}
+async function setL(id,s){try{await fs.doc('leaves/'+id).update({status:s});toast(s=='approved'?'Approved ✅':'Rejected')}catch(x){toast(x.code)}}
+async function delL(id){try{await fs.doc('leaves/'+id).delete();toast('Request cancelled')}catch(x){toast(x.code)}}
