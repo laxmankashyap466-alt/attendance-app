@@ -1,1 +1,116 @@
-<h1>Attendance App</h1>
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attendance</title>
+<style>
+body{font-family:sans-serif;margin:0;background:#f3f4f6;color:#111}
+header{background:#2563eb;color:#fff;padding:14px;display:flex;justify-content:space-between;align-items:center}
+main{padding:12px;max-width:600px;margin:auto}
+.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+input,select,button{width:100%;padding:10px;margin:4px 0;font-size:16px;box-sizing:border-box;border:1px solid #ccc;border-radius:6px}
+button{background:#2563eb;color:#fff;border:0}
+button.s{background:#6b7280}
+.row{display:flex;gap:6px;align-items:center}
+.row>*{flex:1}
+h3{margin:0 0 8px}
+small{color:#555}
+</style></head><body>
+<header><b>Attendance App</b><span id="who"></span></header>
+<main id="app"></main>
+<script>
+const KEY='att_db';
+let db=JSON.parse(localStorage.getItem(KEY)||'null')||{users:[],classes:[],notices:[],att:[],codes:{}};
+let me=null;
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const $=s=>document.querySelector(s);
+const today=()=>new Date().toISOString().slice(0,10);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function login(){
+ $('#who').innerHTML='';
+ $('#app').innerHTML=`<div class="card"><h3>Login / Register</h3>
+ <input id="n" placeholder="Name"><input id="p" type="password" placeholder="Password">
+ <select id="r"><option value="student">Student</option><option value="teacher">Teacher</option></select>
+ <button onclick="doLogin()">Login</button><button class="s" onclick="doReg()">Register</button></div>`;
+}
+function doReg(){
+ const n=$('#n').value.trim(),p=$('#p').value;
+ if(!n||!p)return alert('Fill name and password');
+ if(db.users.find(u=>u.name.toLowerCase()==n.toLowerCase()))return alert('Name already used');
+ const u={id:uid(),name:n,pass:p,role:$('#r').value};
+ db.users.push(u);save();me=u;home();
+}
+function doLogin(){
+ const u=db.users.find(u=>u.name.toLowerCase()==$('#n').value.trim().toLowerCase()&&u.pass==$('#p').value);
+ if(!u)return alert('Wrong name or password');
+ me=u;home();
+}
+function logout(){me=null;login();}
+function home(){
+ $('#who').innerHTML=esc(me.name)+' ('+me.role+') <button class="s" style="width:auto;padding:4px 8px" onclick="logout()">Logout</button>';
+ me.role=='teacher'?teacher():student();
+}
+
+function teacher(){
+ const mine=db.classes.filter(c=>c.teacher==me.id);
+ $('#app').innerHTML=`
+ <div class="card"><h3>Add class</h3><input id="cn" placeholder="Class name">
+ <select id="cd"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option></select>
+ <input id="ct" type="time"><input id="cr" placeholder="Room"><button onclick="addClass()">Add class</button></div>
+ <div class="card"><h3>My schedule</h3>${mine.map(c=>`<p>${esc(c.name)} - ${c.day} ${c.time} ${esc(c.room)} <button class="s" onclick="mark('${c.id}')">Attendance</button></p>`).join('')||'<small>No classes yet</small>'}</div>
+ <div class="card"><h3>Post official notice</h3><input id="nt" placeholder="Notice"><button onclick="addNotice()">Post</button>
+ ${db.notices.filter(n=>n.teacher==me.id).map(n=>`<p><small>${n.date}</small> ${esc(n.text)}</p>`).join('')}</div>
+ <div id="mk"></div>`;
+}
+function addClass(){
+ const n=$('#cn').value.trim();if(!n)return alert('Enter class name');
+ db.classes.push({id:uid(),name:n,day:$('#cd').value,time:$('#ct').value,room:$('#cr').value,teacher:me.id});
+ save();teacher();
+}
+function addNotice(){
+ const t=$('#nt').value.trim();if(!t)return;
+ db.notices.push({id:uid(),text:t,date:today(),teacher:me.id});save();teacher();
+}
+function mark(cid){
+ const c=db.classes.find(x=>x.id==cid),d=today();
+ const code=db.codes[cid+d]||(db.codes[cid+d]=String(Math.floor(1000+Math.random()*9000)));
+ save();
+ const studs=db.users.filter(u=>u.role=='student');
+ $('#mk').innerHTML=`<div class="card"><h3>${esc(c.name)} - ${d}</h3><p>Check-in code for students: <b>${code}</b></p>
+ ${studs.map(s=>{
+  const r=db.att.find(a=>a.c==cid&&a.s==s.id&&a.d==d),v=r?r.st:'absent';
+  return `<div class="row"><span>${esc(s.name)}</span><select id="st_${s.id}">${['present','late','absent'].map(o=>`<option ${o==v?'selected':''}>${o}</option>`).join('')}</select></div>`;
+ }).join('')||'<small>No students registered yet</small>'}
+ <button onclick="saveAtt('${cid}')">Save attendance</button></div>`;
+ $('#mk').scrollIntoView();
+}
+function setAtt(c,s,d,st){
+ const r=db.att.find(a=>a.c==c&&a.s==s&&a.d==d);
+ r?r.st=st:db.att.push({c,s,d,st});
+}
+function saveAtt(cid){
+ const d=today();
+ db.users.filter(u=>u.role=='student').forEach(s=>setAtt(cid,s.id,d,$('#st_'+s.id).value));
+ save();alert('Saved');
+}
+
+function student(){
+ const mine=db.att.filter(a=>a.s==me.id);
+ $('#app').innerHTML=`
+ <div class="card"><h3>Check in</h3><select id="cc">${db.classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+ <input id="cod" placeholder="Code from teacher" inputmode="numeric"><button onclick="checkin()">Mark me present</button></div>
+ <div class="card"><h3>Class schedule</h3>${db.classes.map(c=>`<p>${esc(c.name)} - ${c.day} ${c.time} ${esc(c.room)}</p>`).join('')||'<small>No classes yet</small>'}</div>
+ <div class="card"><h3>Official notices</h3>${db.notices.slice().reverse().map(n=>`<p><small>${n.date}</small> ${esc(n.text)}</p>`).join('')||'<small>No notices</small>'}</div>
+ <div class="card"><h3>My attendance</h3>${db.classes.map(c=>{
+  const r=mine.filter(a=>a.c==c.id),p=r.filter(a=>a.st!='absent').length;
+  return `<p>${esc(c.name)}: ${r.length?Math.round(p*100/r.length):0}% (${p}/${r.length} days)</p>`;
+ }).join('')||'<small>No data</small>'}</div>`;
+}
+function checkin(){
+ const c=$('#cc').value,d=today();
+ if(!c)return alert('No class');
+ if(db.codes[c+d]!==$('#cod').value.trim())return alert('Wrong code');
+ setAtt(c,me.id,d,'present');save();alert('Marked present');student();
+}
+login();
+</script></body></html>
