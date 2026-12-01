@@ -1,116 +1,141 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Attendance</title>
 <style>
-body{font-family:sans-serif;margin:0;background:#f3f4f6;color:#111}
-header{background:#2563eb;color:#fff;padding:14px;display:flex;justify-content:space-between;align-items:center}
-main{padding:12px;max-width:600px;margin:auto}
-.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
-input,select,button{width:100%;padding:10px;margin:4px 0;font-size:16px;box-sizing:border-box;border:1px solid #ccc;border-radius:6px}
-button{background:#2563eb;color:#fff;border:0}
-button.s{background:#6b7280}
-.row{display:flex;gap:6px;align-items:center}
-.row>*{flex:1}
-h3{margin:0 0 8px}
-small{color:#555}
+:root{--bg:#f1f5f9;--card:#fff;--tx:#0f172a;--mu:#64748b;--p:#6366f1;--p2:#8b5cf6;--ok:#22c55e;--bad:#ef4444;--bd:#e2e8f0}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1020;--card:#161d33;--tx:#e8ecf8;--mu:#93a0bd;--bd:#26304d}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding-bottom:84px}
+header{background:linear-gradient(135deg,var(--p),var(--p2));color:#fff;padding:18px 16px 28px;border-radius:0 0 24px 24px;display:flex;justify-content:space-between;align-items:center;animation:down .5s ease}
+header b{font-size:20px}
+.chip{background:#fff3;border-radius:20px;padding:6px 12px;font-size:13px;display:flex;gap:8px;align-items:center}
+.chip button{width:auto;margin:0;padding:3px 9px;background:#fff3;font-size:12px}
+main{padding:14px;max-width:560px;margin:-14px auto 0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 4px 14px #0001;animation:up .5s ease both;animation-delay:calc(var(--i)*70ms)}
+h3{margin:0 0 10px;font-size:16px}
+input,select,button{width:100%;padding:12px;margin:5px 0;font-size:16px;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);outline:0;transition:.2s}
+input:focus,select:focus{border-color:var(--p);box-shadow:0 0 0 3px #6366f133}
+button{background:linear-gradient(135deg,var(--p),var(--p2));color:#fff;border:0;font-weight:600;cursor:pointer}
+button:active{transform:scale(.95)}
+button.g{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--bd)}
+.row:last-child{border:0}
+.row select,.row button{width:auto;margin:0}
+small,.mu{color:var(--mu)}
+.code{font-size:36px;letter-spacing:8px;font-weight:800;text-align:center;color:var(--p);animation:pop .6s ease}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{background:none;color:var(--mu);margin:0;font-size:12px;border:0;flex:1;padding:8px 2px;border-radius:12px}
+nav button.on{color:var(--p);background:#6366f120}
+.rings{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ring{text-align:center;font-size:13px}
+.rw{position:relative;width:76px;height:76px;margin:0 auto 4px}
+.rw svg{width:76px;height:76px;transform:rotate(-90deg)}
+.rw circle{fill:none;stroke-width:7;stroke-linecap:round}
+.rw .t{stroke:var(--bd)}
+.rw .v{stroke-dasharray:163.4;animation:ring 1.1s ease both}
+.rw b{position:absolute;inset:0;display:grid;place-items:center;font-size:15px}
+.hero{text-align:center;padding:36px 0 22px}
+.logo{font-size:60px;display:inline-block;animation:float 3s ease-in-out infinite}
+#t{position:fixed;left:50%;bottom:96px;transform:translate(-50%,40px);background:#111d;color:#fff;padding:10px 18px;border-radius:20px;opacity:0;transition:.35s;z-index:9;pointer-events:none}
+#t.s{opacity:1;transform:translate(-50%,0)}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+@keyframes down{from{opacity:0;transform:translateY(-20px)}}
+@keyframes pop{from{transform:scale(.5);opacity:0}}
+@keyframes float{50%{transform:translateY(-10px)}}
+@keyframes ring{from{stroke-dashoffset:163.4}}
 </style></head><body>
-<header><b>Attendance App</b><span id="who"></span></header>
-<main id="app"></main>
+<div id="app"></div><div id="t"></div>
 <script>
 const KEY='att_db';
 let db=JSON.parse(localStorage.getItem(KEY)||'null')||{users:[],classes:[],notices:[],att:[],codes:{}};
-let me=null;
+let me=null,tab='',openC=null,mode='in';
 const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
 const $=s=>document.querySelector(s);
 const today=()=>new Date().toISOString().slice(0,10);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const card=(h,b,i=0)=>`<div class="card" style="--i:${i}"><h3>${h}</h3>${b}</div>`;
+function toast(m){const t=$('#t');t.textContent=m;t.className='s';clearTimeout(t.k);t.k=setTimeout(()=>t.className='',2200);}
+const go=t=>{tab=t;render();};
+const noticeList=l=>l.slice().reverse().map(n=>`<div class="row"><span>${esc(n.text)}</span><small>${n.date}</small></div>`).join('')||'<small>No notices yet</small>';
 
+function render(){
+ if(!me)return login();
+ const T=me.role=='teacher'?[['c','📚','Classes'],['n','📢','Notices'],['m','✅','Attendance']]:[['k','📍','Check-in'],['s','🗓️','Schedule'],['n','📢','Notices'],['p','📊','My stats']];
+ if(!T.find(x=>x[0]==tab))tab=T[0][0];
+ $('#app').innerHTML=`<header><b>🎓 Attendance</b><span class="chip">${esc(me.name)} · ${me.role}<button onclick="logout()">Logout</button></span></header>
+ <main>${(me.role=='teacher'?tv:sv)()}</main>
+ <nav>${T.map(x=>`<button class="${x[0]==tab?'on':''}" onclick="go('${x[0]}')">${x[1]}<br>${x[2]}</button>`).join('')}</nav>`;
+}
 function login(){
- $('#who').innerHTML='';
- $('#app').innerHTML=`<div class="card"><h3>Login / Register</h3>
- <input id="n" placeholder="Name"><input id="p" type="password" placeholder="Password">
- <select id="r"><option value="student">Student</option><option value="teacher">Teacher</option></select>
- <button onclick="doLogin()">Login</button><button class="s" onclick="doReg()">Register</button></div>`;
+ const i=mode=='in';
+ $('#app').innerHTML=`<div class="hero"><div class="logo">🎓</div><h2>Attendance App</h2><p class="mu">Teachers and students, one place</p></div>
+ <main>${card(i?'Login':'Create account',`<input id="n" placeholder="Name"><input id="p" type="password" placeholder="Password">
+ ${i?'':'<select id="r"><option value="student">Student</option><option value="teacher">Teacher</option></select>'}
+ <button onclick="${i?'doLogin()':'doReg()'}">${i?'Login':'Register'}</button>
+ <button class="g" onclick="mode='${i?'up':'in'}';login()">${i?'New here? Register':'Have an account? Login'}</button>`)}</main>`;
 }
 function doReg(){
  const n=$('#n').value.trim(),p=$('#p').value;
- if(!n||!p)return alert('Fill name and password');
- if(db.users.find(u=>u.name.toLowerCase()==n.toLowerCase()))return alert('Name already used');
- const u={id:uid(),name:n,pass:p,role:$('#r').value};
- db.users.push(u);save();me=u;home();
+ if(!n||!p)return toast('Fill name and password');
+ if(db.users.find(u=>u.name.toLowerCase()==n.toLowerCase()))return toast('Name already used');
+ me={id:uid(),name:n,pass:p,role:$('#r').value};db.users.push(me);save();tab='';render();
 }
 function doLogin(){
  const u=db.users.find(u=>u.name.toLowerCase()==$('#n').value.trim().toLowerCase()&&u.pass==$('#p').value);
- if(!u)return alert('Wrong name or password');
- me=u;home();
+ if(!u)return toast('Wrong name or password');
+ me=u;tab='';render();
 }
-function logout(){me=null;login();}
-function home(){
- $('#who').innerHTML=esc(me.name)+' ('+me.role+') <button class="s" style="width:auto;padding:4px 8px" onclick="logout()">Logout</button>';
- me.role=='teacher'?teacher():student();
-}
+function logout(){me=null;mode='in';render();}
 
-function teacher(){
+function tv(){
  const mine=db.classes.filter(c=>c.teacher==me.id);
- $('#app').innerHTML=`
- <div class="card"><h3>Add class</h3><input id="cn" placeholder="Class name">
- <select id="cd"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option></select>
- <input id="ct" type="time"><input id="cr" placeholder="Room"><button onclick="addClass()">Add class</button></div>
- <div class="card"><h3>My schedule</h3>${mine.map(c=>`<p>${esc(c.name)} - ${c.day} ${c.time} ${esc(c.room)} <button class="s" onclick="mark('${c.id}')">Attendance</button></p>`).join('')||'<small>No classes yet</small>'}</div>
- <div class="card"><h3>Post official notice</h3><input id="nt" placeholder="Notice"><button onclick="addNotice()">Post</button>
- ${db.notices.filter(n=>n.teacher==me.id).map(n=>`<p><small>${n.date}</small> ${esc(n.text)}</p>`).join('')}</div>
- <div id="mk"></div>`;
+ if(tab=='c')return card('Add class',`<input id="cn" placeholder="Class name"><select id="cd">${['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map(d=>`<option>${d}</option>`).join('')}</select><input id="ct" type="time"><input id="cr" placeholder="Room"><button onclick="addClass()">Add class</button>`,0)
+ +card('My schedule',mine.map(c=>`<div class="row"><span>${esc(c.name)}<br><small>${c.day} ${c.time} ${esc(c.room)}</small></span><button onclick="openC='${c.id}';go('m')">Open</button></div>`).join('')||'<small>No classes yet</small>',1);
+ if(tab=='n')return card('Post official notice',`<input id="nt" placeholder="Write notice"><button onclick="addNotice()">Post</button>`,0)+card('Posted',noticeList(db.notices.filter(n=>n.teacher==me.id)),1);
+ const d=today(),c=db.classes.find(x=>x.id==openC&&x.teacher==me.id)||mine[0];
+ if(!c)return card('Attendance','<small>Add a class first</small>');
+ openC=c.id;
+ const code=db.codes[c.id+d]||(db.codes[c.id+d]=String(Math.floor(1000+Math.random()*9000)));save();
+ const st=db.users.filter(u=>u.role=='student');
+ return card('Class',`<select onchange="openC=this.value;render()">${mine.map(x=>`<option value="${x.id}" ${x.id==c.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`,0)
+ +card('Check-in code · '+d,`<div class="code">${code}</div><p class="mu" style="text-align:center">Tell students this code</p>`,1)
+ +card('Students',st.map(s=>{const r=db.att.find(a=>a.c==c.id&&a.s==s.id&&a.d==d),v=r?r.st:'absent';return `<div class="row"><span>${esc(s.name)}</span><select id="st_${s.id}">${['present','late','absent'].map(o=>`<option ${o==v?'selected':''}>${o}</option>`).join('')}</select></div>`}).join('')||'<small>No students yet</small>',2)
+ +`<button onclick="saveAtt()">Save attendance</button>`;
 }
 function addClass(){
- const n=$('#cn').value.trim();if(!n)return alert('Enter class name');
+ const n=$('#cn').value.trim();if(!n)return toast('Enter class name');
  db.classes.push({id:uid(),name:n,day:$('#cd').value,time:$('#ct').value,room:$('#cr').value,teacher:me.id});
- save();teacher();
+ save();toast('Class added ✅');render();
 }
 function addNotice(){
- const t=$('#nt').value.trim();if(!t)return;
- db.notices.push({id:uid(),text:t,date:today(),teacher:me.id});save();teacher();
-}
-function mark(cid){
- const c=db.classes.find(x=>x.id==cid),d=today();
- const code=db.codes[cid+d]||(db.codes[cid+d]=String(Math.floor(1000+Math.random()*9000)));
- save();
- const studs=db.users.filter(u=>u.role=='student');
- $('#mk').innerHTML=`<div class="card"><h3>${esc(c.name)} - ${d}</h3><p>Check-in code for students: <b>${code}</b></p>
- ${studs.map(s=>{
-  const r=db.att.find(a=>a.c==cid&&a.s==s.id&&a.d==d),v=r?r.st:'absent';
-  return `<div class="row"><span>${esc(s.name)}</span><select id="st_${s.id}">${['present','late','absent'].map(o=>`<option ${o==v?'selected':''}>${o}</option>`).join('')}</select></div>`;
- }).join('')||'<small>No students registered yet</small>'}
- <button onclick="saveAtt('${cid}')">Save attendance</button></div>`;
- $('#mk').scrollIntoView();
+ const t=$('#nt').value.trim();if(!t)return toast('Write a notice');
+ db.notices.push({id:uid(),text:t,date:today(),teacher:me.id});save();toast('Notice posted 📢');render();
 }
 function setAtt(c,s,d,st){
  const r=db.att.find(a=>a.c==c&&a.s==s&&a.d==d);
  r?r.st=st:db.att.push({c,s,d,st});
 }
-function saveAtt(cid){
+function saveAtt(){
  const d=today();
- db.users.filter(u=>u.role=='student').forEach(s=>setAtt(cid,s.id,d,$('#st_'+s.id).value));
- save();alert('Saved');
+ db.users.filter(u=>u.role=='student').forEach(s=>{const e=$('#st_'+s.id);if(e)setAtt(openC,s.id,d,e.value)});
+ save();toast('Attendance saved ✅');
 }
 
-function student(){
+function sv(){
+ if(tab=='k')return card('Check in',`<select id="cc">${db.classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><input id="cod" inputmode="numeric" placeholder="4-digit code"><button onclick="checkin()">Mark me present</button>`);
+ if(tab=='s')return card('Class schedule',db.classes.map(c=>`<div class="row"><span>${esc(c.name)}</span><small>${c.day} ${c.time} ${esc(c.room)}</small></div>`).join('')||'<small>No classes yet</small>');
+ if(tab=='n')return card('Official notices',noticeList(db.notices));
  const mine=db.att.filter(a=>a.s==me.id);
- $('#app').innerHTML=`
- <div class="card"><h3>Check in</h3><select id="cc">${db.classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
- <input id="cod" placeholder="Code from teacher" inputmode="numeric"><button onclick="checkin()">Mark me present</button></div>
- <div class="card"><h3>Class schedule</h3>${db.classes.map(c=>`<p>${esc(c.name)} - ${c.day} ${c.time} ${esc(c.room)}</p>`).join('')||'<small>No classes yet</small>'}</div>
- <div class="card"><h3>Official notices</h3>${db.notices.slice().reverse().map(n=>`<p><small>${n.date}</small> ${esc(n.text)}</p>`).join('')||'<small>No notices</small>'}</div>
- <div class="card"><h3>My attendance</h3>${db.classes.map(c=>{
-  const r=mine.filter(a=>a.c==c.id),p=r.filter(a=>a.st!='absent').length;
-  return `<p>${esc(c.name)}: ${r.length?Math.round(p*100/r.length):0}% (${p}/${r.length} days)</p>`;
- }).join('')||'<small>No data</small>'}</div>`;
+ return card('My attendance',`<div class="rings">${db.classes.map(c=>{
+  const r=mine.filter(a=>a.c==c.id),p=r.filter(a=>a.st!='absent').length,pc=r.length?Math.round(p*100/r.length):0,col=pc>=75?'var(--ok)':'var(--bad)';
+  return `<div class="ring"><div class="rw"><svg viewBox="0 0 64 64"><circle class="t" cx="32" cy="32" r="26"/><circle class="v" cx="32" cy="32" r="26" stroke="${col}" style="stroke-dashoffset:${163.4*(1-pc/100)}"/></svg><b>${pc}%</b></div>${esc(c.name)}</div>`}).join('')||'<small>No data</small>'}</div>`);
 }
 function checkin(){
  const c=$('#cc').value,d=today();
- if(!c)return alert('No class');
- if(db.codes[c+d]!==$('#cod').value.trim())return alert('Wrong code');
- setAtt(c,me.id,d,'present');save();alert('Marked present');student();
+ if(!c)return toast('No class yet');
+ if(db.codes[c+d]!==$('#cod').value.trim())return toast('Wrong code ❌');
+ setAtt(c,me.id,d,'present');save();toast('Marked present ✅');go('p');
 }
-login();
+render();
 </script></body></html>
